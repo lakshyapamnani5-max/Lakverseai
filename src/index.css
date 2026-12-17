@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-brand-navy: #111827;
+  --color-brand-deep: #151B2B;
+  --color-brand-teal: #20AFBC;
+  --color-brand-teal-hover: #1799A5;
+  --color-surface-canvas: #F6F9FB;
+  --color-surface-card: #FFFFFF;
+  --color-ink-primary: #172033;
+  --color-ink-secondary: #788391;
+  --color-line-subtle: #E7EDF1;
+  --color-status-success: #16865B;
+  --color-status-warning: #D99428;
+  --color-status-error: #D9534F;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #172033;
+    background-color: #F6F9FB;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: #20AFBC;
+  }
+}
+
+/* Custom subtle scrollbars for dense institutional panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #D2DCE3;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B5C3CD;
+}

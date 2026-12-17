@@ -1,0 +1,90 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && request.auth.token.email == 'admin@lakverse.ai';
+    }
+
+    function userDirPath(uid) {
+      return /databases/$(database)/documents/userDirectory/$(uid);
+    }
+
+    function hasActiveInstitutionAccess(institutionId) {
+      return isSignedIn()
+        && exists(userDirPath(request.auth.uid))
+        && get(userDirPath(request.auth.uid)).data.status == 'ACTIVE'
+        && get(userDirPath(request.auth.uid)).data.institutionId == institutionId;
+    }
+
+    function validPdfMeta(data) {
+      return data.keys().hasAll([
+          'docId',
+          'institutionId',
+          'evaluationId',
+          'kind',
+          'fileName',
+          'mimeType',
+          'byteLength',
+          'pageCount',
+          'chunkCount',
+          'uploadedAt'
+        ])
+        && data.mimeType == 'application/pdf'
+        && data.kind in ['original', 'evaluated_with_report', 'question_sheet', 'answer_key']
+        && data.byteLength is int && data.byteLength > 0 && data.byteLength <= 15728640
+        && data.pageCount is int && data.pageCount > 0 && data.pageCount <= 500
+        && data.chunkCount is int && data.chunkCount > 0 && data.chunkCount <= 100;
+    }
+
+    // Tenant user directory managed exclusively by Super Admin
+    match /userDirectory/{uid} {
+      allow read: if isSuperAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    // Chunked PDF storage for original answer sheets & evaluated PDFs with last-page report
+    match /pdfDocuments/{docId} {
+      allow read: if isSuperAdmin() || hasActiveInstitutionAccess(resource.data.institutionId);
+      allow create, update: if (isSuperAdmin() || hasActiveInstitutionAccess(request.resource.data.institutionId))
+        && validPdfMeta(request.resource.data);
+      allow delete: if isSuperAdmin();
+
+      match /chunks/{chunkId} {
+        allow read: if isSuperAdmin()
+          || hasActiveInstitutionAccess(
+            get(/databases/$(database)/documents/pdfDocuments/$(docId)).data.institutionId
+          );
+        allow create, update: if (isSuperAdmin()
+            || hasActiveInstitutionAccess(
+              get(/databases/$(database)/documents/pdfDocuments/$(docId)).data.institutionId
+            ))
+          && request.resource.data.index is int
+          && request.resource.data.index >= 0
+          && request.resource.data.data is string
+          && request.resource.data.data.size() <= 500000;
+        allow delete: if isSuperAdmin();
+      }
+    }
+
+    // Structured AI + teacher evaluation records
+    match /evaluations/{evaluationId} {
+      allow read: if isSuperAdmin() || hasActiveInstitutionAccess(resource.data.institutionId);
+      allow create, update: if (isSuperAdmin() || hasActiveInstitutionAccess(request.resource.data.institutionId))
+        && request.resource.data.id == evaluationId
+        && request.resource.data.institutionId is string
+        && request.resource.data.pageCount is int
+        && request.resource.data.pageCount > 0;
+      allow delete: if isSuperAdmin();
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

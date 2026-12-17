@@ -1,0 +1,42 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "lakverse": {
+      "userDirectory": {
+        ".read": "auth != null && auth.token.email == 'admin@lakverse.ai'",
+        ".write": "auth != null && auth.token.email == 'admin@lakverse.ai'",
+        "$uid": {
+          ".read": "auth != null && (auth.uid == $uid || auth.token.email == 'admin@lakverse.ai')",
+          ".write": "auth != null && auth.token.email == 'admin@lakverse.ai'",
+          ".validate": "newData.hasChildren(['email', 'role', 'institutionId', 'status'])"
+        }
+      },
+      "platformState": {
+        ".read": "auth != null && auth.token.email == 'admin@lakverse.ai'",
+        ".write": "auth != null && auth.token.email == 'admin@lakverse.ai'",
+        "platformSettings": {
+          ".read": "auth != null"
+        },
+        "datasets": {
+          "$institutionId": {
+            ".read": "auth != null && (auth.token.email == 'admin@lakverse.ai' || (root.child('lakverse/userDirectory/' + auth.uid + '/institutionId').val() == $institutionId && root.child('lakverse/userDirectory/' + auth.uid + '/status').val() == 'ACTIVE'))",
+            ".write": "auth != null && (auth.token.email == 'admin@lakverse.ai' || (root.child('lakverse/userDirectory/' + auth.uid + '/institutionId').val() == $institutionId && root.child('lakverse/userDirectory/' + auth.uid + '/status').val() == 'ACTIVE'))"
+          }
+        },
+        "provisionedAccounts": {
+          ".read": "auth != null && auth.token.email == 'admin@lakverse.ai'",
+          ".write": "auth != null && auth.token.email == 'admin@lakverse.ai'"
+        },
+        "auditLogs": {
+          ".read": "auth != null && auth.token.email == 'admin@lakverse.ai'",
+          ".write": "auth != null && auth.token.email == 'admin@lakverse.ai'"
+        },
+        "superAdminPaperChecks": {
+          ".read": "auth != null && auth.token.email == 'admin@lakverse.ai'",
+          ".write": "auth != null && auth.token.email == 'admin@lakverse.ai'"
+        }
+      }
+    }
+  }
+}
