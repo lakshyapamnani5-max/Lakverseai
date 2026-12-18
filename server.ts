@@ -904,8 +904,10 @@ async function startServer() {
     console.error('Unhandled promise rejection in Lakverse.ai server:', reason);
   });
 
-  await listenWithRetry(httpServer, port, '0.0.0.0');
-  console.log(`Lakverse.ai server listening on http://0.0.0.0:${port}`);
+  await listenWithRetry(httpServer, port, '127.0.0.1');
+  console.log(`\n  Lakverse.ai server listening (${isProd ? 'production' : 'development'})`);
+  console.log(`  ➜  Local:   http://127.0.0.1:${port}/`);
+  console.log(`  ➜  Local:   http://localhost:${port}/\n`);
 }
 
 startServer().catch((err) => {
