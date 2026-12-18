@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import {
   INITIAL_INSTITUTIONS_DATA,
@@ -57,6 +58,9 @@ let storeCache: ServerPlatformStoreData | null = null;
 
 function resolveStoreFilePath(): string {
   if (customStoreFilePath) return customStoreFilePath;
+  if (process.env.VERCEL) {
+    return path.join(os.tmpdir(), '.lakverse-data', 'platform-store.json');
+  }
   return path.resolve(process.cwd(), '.lakverse-data', 'platform-store.json');
 }
 
