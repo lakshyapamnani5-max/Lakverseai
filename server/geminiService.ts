@@ -7,7 +7,7 @@ import type {
 } from '../src/types/domain.ts';
 import { clampMarks } from '../src/utils/evaluationRules.ts';
 
-export const GEMINI_EVALUATION_MODEL = 'gemini-2.5-flash';
+export const GEMINI_EVALUATION_MODEL = 'gemini-3.5-flash-lite';
 
 const GEMINI_KEY_ENV_NAMES = [
   'GEMINI_API_KEY',
