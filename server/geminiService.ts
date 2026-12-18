@@ -7,7 +7,7 @@ import type {
 } from '../src/types/domain.ts';
 import { clampMarks } from '../src/utils/evaluationRules.ts';
 
-export const GEMINI_EVALUATION_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_EVALUATION_MODEL = 'gemini-2.5-flash';
 
 const GEMINI_KEY_ENV_NAMES = [
   'GEMINI_API_KEY',
