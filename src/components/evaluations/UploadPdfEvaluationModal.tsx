@@ -321,33 +321,7 @@ export function UploadPdfEvaluationModal({
         }
       }
 
-      let referenceCacheKey: string | undefined;
-      if (
-        questionSheetPdfBase64 ||
-        answerKeyPdfBase64 ||
-        qpContext?.length ||
-        msContext?.length ||
-        combinedRubric
-      ) {
-        setPreparingCache(true);
-        const prepRes = await pdfEvaluationApi.prepareReferenceCache({
-          examTitle: resolvedExamTitle,
-          subjectName: resolvedSubjectName,
-          questionSheetPdfBase64,
-          questionSheetFileName,
-          answerKeyPdfBase64,
-          answerKeyFileName,
-          rubricInstructions: combinedRubric,
-          questionPaperContext: qpContext,
-          markingSchemeContext: msContext,
-        });
-        referenceCacheKey = prepRes.referenceCacheKey;
-        setCacheNotice(
-          prepRes.cacheHit
-            ? `Reusing cached marking key (${prepRes.questionCount} questions)`
-            : `Marking key cached for batch reuse (${prepRes.questionCount} questions)`
-        );
-      }
+      let referenceCacheKey: string | undefined = undefined;
       setPreparingCache(false);
       setRunningBatch(true);
 
