@@ -684,6 +684,10 @@ export function createApiApp(): express.Express {
               criteria: { label: string; marks: number; partialCreditRule: string }[];
             }[])
           : undefined,
+        geminiModel:
+          typeof body.geminiModel === 'string' && body.geminiModel.trim()
+            ? body.geminiModel.trim().slice(0, 80)
+            : undefined,
       });
 
       const evaluatedAt = new Date().toISOString().slice(0, 16).replace('T', ' ');
