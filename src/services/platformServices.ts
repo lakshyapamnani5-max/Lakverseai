@@ -77,6 +77,7 @@ export interface EvaluatePdfApiRequest {
     modelAnswer: string;
     criteria: { label: string; marks: number; partialCreditRule: string }[];
   }[];
+  geminiModel?: string;
 }
 
 export interface EvaluatePdfApiResponse {
@@ -115,6 +116,7 @@ export interface PrepareReferenceCacheRequest {
     modelAnswer: string;
     criteria: { label: string; marks: number; partialCreditRule: string }[];
   }[];
+  geminiModel?: string;
 }
 
 export interface PrepareReferenceCacheResponse {

@@ -664,7 +664,7 @@ function cloneCachedQuestions(questions: QuestionEvaluation[]): QuestionEvaluati
 }
 
 export async function evaluateAnswerSheetPdfWithGemini(
-  input: EvaluatePdfWithGeminiInput
+  input: EvaluatePdfWithGeminiInput & { geminiModel?: string }
 ): Promise<GeminiPdfEvaluationOutput> {
   const hasRawPdfRefs = Boolean(input.questionSheetPdfBase64 || input.answerKeyPdfBase64);
 
@@ -847,7 +847,7 @@ Grade every answer in the student PDF page-by-page against the Reference Marking
 
   const interaction = await executeWithAvailableGeminiClient((ai) =>
     ai.interactions.create({
-      model: GEMINI_EVALUATION_MODEL,
+      model: input.geminiModel?.trim() || GEMINI_EVALUATION_MODEL,
       system_instruction:
         'You are Lakverse.ai, a rigorous academic evaluator. Extract student answers faithfully from the PDF, grade strictly against the reference key with 0.5-mark precision, return accurate page bounding annotations, and output strict JSON.',
       input: multimodalInput,

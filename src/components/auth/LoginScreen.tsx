@@ -6,12 +6,14 @@ const LAKVERSE_LOGO_URL = '/assets/aistudio/Screenshot_2026-12-17_172040_56a81a2
 import {
   fetchAuthStatus,
   loginWithCredentials,
+  loginWithGoogle,
   setupFirstRunSuperAdmin,
   type AuthStatusResponse,
 } from '../../services/authClient';
 import {
   ensureSuperAdminFirebaseAccount,
   signInFirebaseEmailPassword,
+  signInWithGooglePopup,
 } from '../../services/firebaseClient';
 
 export function LoginScreen({
@@ -115,6 +117,28 @@ export function LoginScreen({
       onAuthenticated(serverRes.user, { firebaseUid: fbRes.uid });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in right now.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const fbRes = await signInWithGooglePopup();
+      if (!fbRes.ok || !fbRes.idToken) {
+        setError(fbRes.error || 'Google Sign-In was cancelled or failed.');
+        return;
+      }
+      const serverRes = await loginWithGoogle(fbRes.idToken);
+      if (!serverRes.ok || !serverRes.user) {
+        setError(serverRes.error || 'Unable to complete Google Sign-In.');
+        return;
+      }
+      onAuthenticated(serverRes.user, { firebaseUid: fbRes.uid });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
     } finally {
       setSubmitting(false);
     }
@@ -355,6 +379,24 @@ export function LoginScreen({
                         <span>Sign in to Lakverse.ai</span>
                       </>
                     )}
+                  </button>
+
+                  <div className="relative py-2">
+                    <div className="absolute inset-0 flex items-center">
+                      <div className="w-full border-t border-[#E7EDF1]" />
+                    </div>
+                    <div className="relative flex justify-center text-[11px] uppercase">
+                      <span className="bg-white px-2 text-[#788391]">or</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleGoogleSignIn}
+                    disabled={submitting}
+                    className="w-full h-10 text-xs font-semibold text-[#151B2B] bg-white hover:bg-[#F6F9FB] border border-[#E7EDF1] disabled:opacity-55 rounded-md transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>Continue with Google (50 Free Pages)</span>
                   </button>
 
                   <div className="pt-2 border-t border-[#E7EDF1] flex items-center justify-between text-[11px] text-[#788391]">

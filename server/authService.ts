@@ -6,6 +6,8 @@ import {
   findProvisionedAccountByEmail,
   getClaimedSuperAdminCred,
   getCredentialRecord,
+  getStoreData,
+  saveStoreToDisk,
   setClaimedSuperAdminCred,
   setCredentialRecord,
   updateCredentialFeatures,
@@ -607,6 +609,113 @@ export function resetProvisionedCredentialPassword(
     return { ok: true };
   }
   return { ok: false, error: 'Account record not found.' };
+}
+
+export async function authenticateGoogleLogin(
+  firebaseIdToken: string
+): Promise<
+  | { ok: true; token: string; user: UserAccount; isNewCustomer?: boolean }
+  | { ok: false; status: number; error: string }
+> {
+  if (!firebaseIdToken || typeof firebaseIdToken !== 'string') {
+    return { ok: false, status: 400, error: 'Missing Google ID token.' };
+  }
+  const verified = await verifyFirebaseIdToken(firebaseIdToken);
+  if (!verified.ok || !verified.email) {
+    return { ok: false, status: 401, error: 'Invalid or expired Google sign-in token.' };
+  }
+
+  const email = verified.email.toLowerCase();
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  if (email === getSuperAdminEmail()) {
+    const session: ServerAuthSession = {
+      sub: 'user_super_admin',
+      email,
+      name: 'Platform Super Admin',
+      role: 'SUPER_ADMIN',
+      title: 'Lakverse.ai Platform Owner',
+      initials: 'LA',
+      features: resolveAccountFeatures('SUPER_ADMIN'),
+      iat: nowSec,
+      exp: nowSec + SESSION_TTL_SECONDS,
+    };
+    const token = signSessionToken(session);
+    return { ok: true, token, user: sessionToUserAccount(session) };
+  }
+
+  let provisioned = findProvisionedAccountByEmail(email);
+  let isNewCustomer = false;
+
+  if (!provisioned) {
+    isNewCustomer = true;
+    const store = getStoreData();
+    const instId = `inst_${crypto.randomBytes(4).toString('hex')}`;
+    const displayName = email.split('@')[0] || 'Institution';
+    const instName = `${displayName}'s Academy`;
+
+    const templateDataset = structuredClone(Object.values(store.datasets)[0]);
+    store.datasets[instId] = {
+      ...templateDataset,
+      institution: {
+        ...templateDataset.institution,
+        id: instId,
+        name: instName,
+        code: instId.toUpperCase(),
+        email,
+        academicYear: '2026–2027',
+      },
+      students: [],
+      teachers: [],
+      examinations: [],
+      evaluations: [],
+      payments: [],
+    };
+
+    const newAccount = {
+      id: `acc_${crypto.randomBytes(4).toString('hex')}`,
+      institutionId: instId,
+      name: displayName,
+      email,
+      role: 'INSTITUTION_ADMIN' as const,
+      title: 'Institution Admin',
+      status: 'ACTIVE' as const,
+      features: resolveAccountFeatures('INSTITUTION_ADMIN'),
+      authUid: verified.uid,
+      provisionedBy: 'google-oauth',
+      createdAt: new Date().toISOString(),
+    };
+    store.provisionedAccounts.unshift(newAccount);
+    provisioned = newAccount;
+    saveStoreToDisk();
+  }
+
+  const activeAccount = provisioned;
+  if (!activeAccount) {
+    return { ok: false, status: 500, error: 'Unable to resolve customer account.' };
+  }
+  if (activeAccount.status === 'SUSPENDED') {
+    return {
+      ok: false,
+      status: 403,
+      error: 'This institution account has been suspended. Contact support.',
+    };
+  }
+
+  const session: ServerAuthSession = {
+    sub: activeAccount.id,
+    email: activeAccount.email,
+    name: activeAccount.name,
+    role: activeAccount.role,
+    institutionId: activeAccount.institutionId,
+    title: activeAccount.title,
+    initials: makeInitials(activeAccount.name),
+    features: resolveAccountFeatures(activeAccount.role, activeAccount.features),
+    iat: nowSec,
+    exp: nowSec + SESSION_TTL_SECONDS,
+  };
+  const token = signSessionToken(session);
+  return { ok: true, token, user: sessionToUserAccount(session), isNewCustomer };
 }
 
 // Helper for unit testing isolated state

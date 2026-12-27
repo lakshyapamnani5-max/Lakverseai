@@ -1,9 +1,12 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
+import { PDFDocument } from 'pdf-lib';
 import { getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
 import {
   createUserWithEmailAndPassword,
   getAuth,
+  GoogleAuthProvider,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   type Auth,
 } from 'firebase/auth';
@@ -116,6 +119,35 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 /* ============================================================================
  * FIREBASE AUTHENTICATION HELPERS (Email/Password + Secondary Provisioning)
  * ========================================================================== */
+
+export async function signInWithGooglePopup(): Promise<{
+  ok: boolean;
+  uid?: string;
+  email?: string;
+  displayName?: string;
+  idToken?: string;
+  error?: string;
+}> {
+  try {
+    const auth = getFirebaseAuth();
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const cred = await signInWithPopup(auth, provider);
+    const idToken = await cred.user.getIdToken();
+    return {
+      ok: true,
+      uid: cred.user.uid,
+      email: cred.user.email || undefined,
+      displayName: cred.user.displayName || undefined,
+      idToken,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Google Sign-In failed',
+    };
+  }
+}
 
 export async function signInFirebaseEmailPassword(
   email: string,
@@ -399,6 +431,9 @@ export async function savePlatformStateToRtdb(
   payload: PersistedPlatformPayload
 ): Promise<{ ok: boolean; error?: string }> {
   try {
+    if (!getFirebaseAuth().currentUser) {
+      return { ok: false, error: 'Firebase Auth session not active' };
+    }
     const db = getRealtimeDb();
     const cleaned = stripUndefinedDeep({
       ...payload,
@@ -439,6 +474,9 @@ export async function saveInstitutionDatasetToRtdb(
   dataset: InstitutionDataset
 ): Promise<{ ok: boolean; error?: string }> {
   try {
+    if (!getFirebaseAuth().currentUser) {
+      return { ok: false, error: 'Firebase Auth session not active' };
+    }
     const db = getRealtimeDb();
     await set(ref(db, `${RTDB_ROOT_PATH}/datasets/${institutionId}`), stripUndefinedDeep(dataset));
     return { ok: true };
@@ -571,6 +609,34 @@ export interface UploadPdfFirestoreResult {
  * in `pdfDocuments/{docId}` and `pdfDocuments/{docId}/chunks/{idx}`.
  * Also caches locally in IndexedDB for instant rendering & offline resilience.
  */
+async function compressPdfBase64(pdfBase64: string): Promise<string> {
+  try {
+    const clean = pdfBase64.includes(',') ? pdfBase64.slice(pdfBase64.indexOf(',') + 1) : pdfBase64;
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const compressedBytes = await pdfDoc.save({
+      useObjectStreams: true,
+      addDefaultPage: false,
+      updateFieldAppearances: false,
+    });
+    if (compressedBytes.byteLength >= bytes.byteLength) {
+      return clean;
+    }
+    let out = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < compressedBytes.length; i += chunk) {
+      out += String.fromCharCode(...compressedBytes.subarray(i, i + chunk));
+    }
+    return btoa(out);
+  } catch {
+    return pdfBase64;
+  }
+}
+
 export async function uploadPdfToFirestore(params: {
   docId?: string;
   institutionId: string;
@@ -594,14 +660,15 @@ export async function uploadPdfToFirestore(params: {
     params.docId ??
     `pdf-${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-  await savePdfToLocalCache(docId, params.pdfBase64);
+  const compressedBase64 = await compressPdfBase64(params.pdfBase64);
+  await savePdfToLocalCache(docId, compressedBase64);
 
   const chunks: string[] = [];
-  for (let i = 0; i < params.pdfBase64.length; i += PDF_CHUNK_SIZE) {
-    chunks.push(params.pdfBase64.slice(i, i + PDF_CHUNK_SIZE));
+  for (let i = 0; i < compressedBase64.length; i += PDF_CHUNK_SIZE) {
+    chunks.push(compressedBase64.slice(i, i + PDF_CHUNK_SIZE));
   }
 
-  const approxBytes = Math.floor((params.pdfBase64.length * 3) / 4);
+  const approxBytes = Math.floor((compressedBase64.length * 3) / 4);
   const meta: PdfFirestoreMeta = stripUndefinedDeep({
     docId,
     institutionId: params.institutionId,

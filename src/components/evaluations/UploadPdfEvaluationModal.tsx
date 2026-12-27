@@ -84,6 +84,7 @@ export function UploadPdfEvaluationModal({
   const [overrideKeyDraft, setOverrideKeyDraft] = useState<LocalPdfDraft | null>(null);
 
   const [examId, setExamId] = useState<string>(initialExamId || 'STANDALONE');
+  const [geminiModel, setGeminiModel] = useState<string>('gemini-3.5-flash-lite');
   const [customExamTitle, setCustomExamTitle] = useState('Term Assessment Answer Sheet');
   const [customSubject, setCustomSubject] = useState('Physics');
   const [rubricInstructions, setRubricInstructions] = useState('');
@@ -382,6 +383,7 @@ export function UploadPdfEvaluationModal({
               rubricInstructions: combinedRubric,
               questionPaperContext: qpContext,
               markingSchemeContext: msContext,
+              geminiModel,
             });
           } catch (err) {
             const code = (err as Error & { code?: string }).code;
@@ -559,6 +561,24 @@ export function UploadPdfEvaluationModal({
                   {ex.name} ({ex.totalMarks}M)
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="pdf-gemini-model" className="block text-xs font-semibold text-[#151B2B] mb-1">
+              Gemini Model
+            </label>
+            <select
+              id="pdf-gemini-model"
+              disabled={busy}
+              value={geminiModel}
+              onChange={(e) => setGeminiModel(e.target.value)}
+              className="w-full h-9 px-2.5 text-xs bg-white border border-[#E7EDF1] rounded-md text-[#172033] focus:border-[#20AFBC] focus:outline-none"
+            >
+              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Fast &amp; Cost-Efficient)</option>
+              <option value="gemini-2.5-flash">Gemini 2.5 Flash (Balanced)</option>
+              <option value="gemini-2.5-pro">Gemini 2.5 Pro (High Accuracy)</option>
+              <option value="gemini-2.0-flash">Gemini 2.0 Flash (Legacy)</option>
             </select>
           </div>
 

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ApiKeysPanel } from '../settings/ApiKeysPanel';
 import {
   CheckCircle2,
   Database,
@@ -310,6 +311,9 @@ export function SettingsPage({
           </div>
         </SectionCard>
       </div>
+
+      {/* Client ERP API Keys */}
+      <ApiKeysPanel defaultInstitutionId={institution.id} />
 
       {/* RBAC Matrix */}
       <SectionCard
