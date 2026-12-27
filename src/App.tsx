@@ -73,6 +73,7 @@ import {
   type ProvisionCreditsInput,
   type ProvisionInstitutionInput,
 } from './utils/superAdminRules';
+import { LandingPage } from './components/auth/LandingPage';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { AppHeader } from './components/layout/AppHeader';
 import { AppSidebar } from './components/layout/AppSidebar';
@@ -177,7 +178,8 @@ export default function App() {
     initialPlatform.superAdminPaperChecks
   );
 
-  // Authentication state (app opens on LoginScreen until authenticated)
+  // Authentication state (app opens on LandingPage -> LoginScreen until authenticated)
+  const [showLoginScreen, setShowLoginScreen] = useState(false);
   const [authenticatedUser, setAuthenticatedUser] = useState<UserAccount | null>(null);
   const [isSuperAdminSession, setIsSuperAdminSession] = useState(false);
   const [signedOutNotice, setSignedOutNotice] = useState(false);
@@ -563,8 +565,11 @@ export default function App() {
     setSignedOutNotice(true);
   };
 
-  // Show authentication screen until signed in
+  // Show landing page or authentication screen until signed in
   if (!authenticatedUser) {
+    if (!showLoginScreen && !signedOutNotice) {
+      return <LandingPage onGetStarted={() => setShowLoginScreen(true)} />;
+    }
     return (
       <LoginScreen
         signedOutNotice={signedOutNotice}

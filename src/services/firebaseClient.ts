@@ -399,6 +399,9 @@ export async function savePlatformStateToRtdb(
   payload: PersistedPlatformPayload
 ): Promise<{ ok: boolean; error?: string }> {
   try {
+    if (!getFirebaseAuth().currentUser) {
+      return { ok: false, error: 'Firebase Auth session not active' };
+    }
     const db = getRealtimeDb();
     const cleaned = stripUndefinedDeep({
       ...payload,
@@ -439,6 +442,9 @@ export async function saveInstitutionDatasetToRtdb(
   dataset: InstitutionDataset
 ): Promise<{ ok: boolean; error?: string }> {
   try {
+    if (!getFirebaseAuth().currentUser) {
+      return { ok: false, error: 'Firebase Auth session not active' };
+    }
     const db = getRealtimeDb();
     await set(ref(db, `${RTDB_ROOT_PATH}/datasets/${institutionId}`), stripUndefinedDeep(dataset));
     return { ok: true };

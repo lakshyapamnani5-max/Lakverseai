@@ -50,6 +50,12 @@ import {
   hasAvailableGeminiApiKey,
   prepareReferenceCacheWithGemini,
 } from './geminiService.ts';
+import {
+  createApiKey,
+  listApiKeys,
+  revokeApiKey,
+  verifyApiKey,
+} from './apiKeyService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -791,6 +797,204 @@ export function createApiApp(): express.Express {
     } catch (err) {
       const mapped = mapUpstreamError(err);
       res.status(mapped.status).json({ error: mapped.message });
+    }
+  });
+
+  app.get('/api/developer/keys', requireAuth, (req: AuthedRequest, res: Response) => {
+    const isSuper = req.authSession?.role === 'SUPER_ADMIN';
+    const instId = isSuper
+      ? (typeof req.query.institutionId === 'string' ? req.query.institutionId : undefined)
+      : req.authSession?.institutionId;
+    res.json({ ok: true, keys: listApiKeys(instId) });
+  });
+
+  app.post('/api/developer/keys', requireAuth, (req: AuthedRequest, res: Response) => {
+    const body = req.body as Record<string, unknown>;
+    const name = typeof body.name === 'string' ? body.name : 'ERP Integration Key';
+    const isSuper = req.authSession?.role === 'SUPER_ADMIN';
+    const institutionId = isSuper
+      ? (typeof body.institutionId === 'string' && body.institutionId.trim()
+          ? body.institutionId.trim()
+          : 'inst_sankalp')
+      : req.authSession?.institutionId || 'inst_sankalp';
+    const created = createApiKey({
+      name,
+      institutionId,
+      createdBy: req.authSession?.email || 'unknown',
+    });
+    res.json({ ok: true, rawKey: created.rawKey, key: created.record });
+  });
+
+  app.delete('/api/developer/keys/:keyId', requireAuth, (req: AuthedRequest, res: Response) => {
+    const isSuper = req.authSession?.role === 'SUPER_ADMIN';
+    const institutionId = isSuper ? undefined : req.authSession?.institutionId;
+    const revoked = revokeApiKey(req.params.keyId, institutionId);
+    if (!revoked) {
+      res.status(404).json({ ok: false, error: 'API key not found.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  /* ============================================================================
+   * PUBLIC SELLABLE ERP API v1 (x-api-key or Bearer lkv_...)
+   * ========================================================================== */
+  interface ApiKeyRequest extends Request {
+    apiKeyInstitutionId?: string;
+  }
+
+  const requireApiKey = (req: ApiKeyRequest, res: Response, next: NextFunction) => {
+    const headerKey =
+      (typeof req.headers['x-api-key'] === 'string' ? req.headers['x-api-key'] : '') ||
+      extractBearerToken(req) ||
+      '';
+    const check = verifyApiKey(headerKey);
+    if (!check.ok || !check.institutionId) {
+      res.status(401).json({ ok: false, error: check.error || 'Unauthorized API key.' });
+      return;
+    }
+    req.apiKeyInstitutionId = check.institutionId;
+    next();
+  };
+
+  app.get('/api/v1/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      service: 'Lakverse.ai ERP Evaluation API v1',
+      geminiConfigured: hasAvailableGeminiApiKey(),
+    });
+  });
+
+  app.get('/api/v1/exams', requireApiKey, (req: ApiKeyRequest, res: Response) => {
+    const snap = getTenantBootstrapSnapshot(req.apiKeyInstitutionId!, '');
+    if (!snap.dataset) {
+      res.status(404).json({ ok: false, error: 'Institution not found.' });
+      return;
+    }
+    res.json({ ok: true, institutionId: req.apiKeyInstitutionId, exams: snap.dataset.examinations || [] });
+  });
+
+  app.post('/api/v1/exams', requireApiKey, (req: ApiKeyRequest, res: Response) => {
+    const snap = getTenantBootstrapSnapshot(req.apiKeyInstitutionId!, '');
+    if (!snap.dataset) {
+      res.status(404).json({ ok: false, error: 'Institution not found.' });
+      return;
+    }
+    const body = req.body as Record<string, unknown>;
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    if (!title) {
+      res.status(400).json({ ok: false, error: 'Exam title is required.' });
+      return;
+    }
+    const newExam = {
+      id: `exam_${Date.now()}`,
+      title,
+      subjectName: typeof body.subjectName === 'string' ? body.subjectName.trim() : 'General',
+      maxMarks: typeof body.maxMarks === 'number' ? body.maxMarks : 100,
+      date: typeof body.date === 'string' ? body.date : new Date().toISOString().slice(0, 10),
+      status: 'SCHEDULED' as const,
+    };
+    const updatedDataset: InstitutionDataset = {
+      ...snap.dataset,
+      examinations: [
+        newExam as unknown as InstitutionDataset['examinations'][number],
+        ...(snap.dataset.examinations || []),
+      ],
+    };
+    saveTenantDataset({
+      institutionId: req.apiKeyInstitutionId!,
+      incoming: updatedDataset,
+      isSuperAdmin: true,
+    });
+    res.status(201).json({ ok: true, exam: newExam });
+  });
+
+  app.get('/api/v1/evaluations', requireApiKey, (req: ApiKeyRequest, res: Response) => {
+    const snap = getTenantBootstrapSnapshot(req.apiKeyInstitutionId!, '');
+    if (!snap.dataset) {
+      res.status(404).json({ ok: false, error: 'Institution not found.' });
+      return;
+    }
+    res.json({
+      ok: true,
+      institutionId: req.apiKeyInstitutionId,
+      evaluations: snap.dataset.evaluations || [],
+    });
+  });
+
+  app.post('/api/v1/evaluate', requireApiKey, async (req: ApiKeyRequest, res: Response) => {
+    try {
+      const body = req.body as Record<string, unknown>;
+      const decoded = decodeAndValidatePdfBase64(body.pdfBase64);
+      if (!decoded.ok) {
+        res.status(decoded.status).json({ ok: false, error: decoded.error });
+        return;
+      }
+      const fileName =
+        typeof body.fileName === 'string' && body.fileName.trim()
+          ? body.fileName.trim().slice(0, 180)
+          : 'answer-sheet.pdf';
+      const examTitle =
+        typeof body.examTitle === 'string' && body.examTitle.trim()
+          ? body.examTitle.trim().slice(0, 140)
+          : 'ERP Examination';
+      const subjectName =
+        typeof body.subjectName === 'string' && body.subjectName.trim()
+          ? body.subjectName.trim().slice(0, 120)
+          : 'General';
+      const studentName =
+        typeof body.studentName === 'string' && body.studentName.trim()
+          ? body.studentName.trim().slice(0, 120)
+          : 'Student';
+      const rubricInstructions =
+        typeof body.rubricInstructions === 'string' ? body.rubricInstructions.slice(0, 4000) : '';
+
+      const pageCount = await countPdfPages(decoded.bytes);
+      const geminiResult = await evaluateAnswerSheetPdfWithGemini({
+        pdfBase64: decoded.cleanBase64,
+        fileName,
+        pageCount,
+        examTitle,
+        subjectName,
+        studentName,
+        rubricInstructions,
+      });
+      res.json({
+        ok: true,
+        institutionId: req.apiKeyInstitutionId,
+        fileName,
+        pageCount,
+        ...geminiResult,
+      });
+    } catch (err) {
+      const mapped = mapUpstreamError(err);
+      res.status(mapped.status).json({ ok: false, error: mapped.message });
+    }
+  });
+
+  app.post('/api/v1/ask-ai', requireApiKey, async (req: ApiKeyRequest, res: Response) => {
+    try {
+      const body = req.body as Record<string, unknown>;
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+      if (!prompt) {
+        res.status(400).json({ ok: false, error: 'Prompt is required.' });
+        return;
+      }
+      const result = await askInstitutionalAiWithGemini({
+        prompt,
+        institutionName:
+          typeof body.institutionName === 'string' && body.institutionName.trim()
+            ? body.institutionName.trim()
+            : 'Institution',
+        contextSnapshot:
+          body.contextSnapshot && typeof body.contextSnapshot === 'object'
+            ? (body.contextSnapshot as Record<string, unknown>)
+            : {},
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      const mapped = mapUpstreamError(err);
+      res.status(mapped.status).json({ ok: false, error: mapped.message });
     }
   });
 
