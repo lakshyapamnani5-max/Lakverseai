@@ -3,7 +3,9 @@ import { getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/anal
 import {
   createUserWithEmailAndPassword,
   getAuth,
+  GoogleAuthProvider,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   type Auth,
 } from 'firebase/auth';
@@ -116,6 +118,35 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 /* ============================================================================
  * FIREBASE AUTHENTICATION HELPERS (Email/Password + Secondary Provisioning)
  * ========================================================================== */
+
+export async function signInWithGooglePopup(): Promise<{
+  ok: boolean;
+  uid?: string;
+  email?: string;
+  displayName?: string;
+  idToken?: string;
+  error?: string;
+}> {
+  try {
+    const auth = getFirebaseAuth();
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const cred = await signInWithPopup(auth, provider);
+    const idToken = await cred.user.getIdToken();
+    return {
+      ok: true,
+      uid: cred.user.uid,
+      email: cred.user.email || undefined,
+      displayName: cred.user.displayName || undefined,
+      idToken,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Google Sign-In failed',
+    };
+  }
+}
 
 export async function signInFirebaseEmailPassword(
   email: string,

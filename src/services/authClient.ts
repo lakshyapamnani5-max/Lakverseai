@@ -86,6 +86,20 @@ export async function setupFirstRunSuperAdmin(
   return data;
 }
 
+export async function loginWithGoogle(firebaseIdToken: string): Promise<AuthSessionResponse> {
+  const res = await fetch('/api/auth/google', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ firebaseIdToken }),
+  });
+  const data = (await res.json().catch(() => ({}))) as AuthSessionResponse;
+  if (!res.ok || !data.ok || !data.token || !data.user) {
+    return { ok: false, error: data.error || `Google Sign-In failed (HTTP ${res.status})` };
+  }
+  setAuthToken(data.token);
+  return data;
+}
+
 export async function loginWithCredentials(params: {
   email: string;
   password: string;

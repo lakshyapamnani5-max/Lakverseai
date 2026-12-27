@@ -23,6 +23,7 @@ import {
   hasAccountFeature,
 } from '../src/utils/evaluationRules.ts';
 import {
+  authenticateGoogleLogin,
   authenticateLogin,
   claimFirstRunSuperAdmin,
   getSuperAdminEmail,
@@ -231,6 +232,30 @@ export function createApiApp(): express.Express {
       return;
     }
     res.json({ ok: true, token: result.token, user: result.user });
+  });
+
+  app.post('/api/auth/google', async (req: Request, res: Response) => {
+    try {
+      const body = req.body as Record<string, unknown>;
+      const firebaseIdToken =
+        typeof body.firebaseIdToken === 'string' ? body.firebaseIdToken : '';
+      const result = await authenticateGoogleLogin(firebaseIdToken);
+      if (!result.ok) {
+        res.status(result.status).json({ ok: false, error: result.error });
+        return;
+      }
+      res.json({
+        ok: true,
+        token: result.token,
+        user: result.user,
+        isNewCustomer: result.isNewCustomer,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to complete Google sign-in.',
+      });
+    }
   });
 
   app.post('/api/auth/login', async (req: Request, res: Response) => {
