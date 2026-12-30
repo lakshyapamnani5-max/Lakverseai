@@ -37,12 +37,39 @@ function resolveKeysFilePath(): string {
   return path.resolve(process.cwd(), '.lakverse-data', 'api-keys.json');
 }
 
+function getRtdbApiKeysUrl(): string {
+  const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || 'lakverse-17ae0';
+  const secret = process.env.FIREBASE_DATABASE_SECRET?.trim();
+  const base = `https://${projectId}-default-rtdb.firebaseio.com/lakverse/apiKeys.json`;
+  return secret ? `${base}?auth=${encodeURIComponent(secret)}` : base;
+}
+
 function hashApiKey(rawKey: string): string {
   return crypto.createHash('sha256').update(rawKey).digest('hex');
 }
 
-function loadKeys(): ApiKeyRecord[] {
+async function loadKeys(): Promise<ApiKeyRecord[]> {
   if (cachedKeys) return cachedKeys;
+
+  // 1. Try Firebase Realtime Database first so keys survive Vercel cold starts
+  try {
+    const res = await fetch(getRtdbApiKeysUrl(), { method: 'GET' });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        cachedKeys = data as ApiKeyRecord[];
+        return cachedKeys;
+      }
+      if (data && typeof data === 'object') {
+        cachedKeys = Object.values(data) as ApiKeyRecord[];
+        return cachedKeys;
+      }
+    }
+  } catch {
+    // Fall back to local disk / tmp
+  }
+
+  // 2. Fallback to local disk / tmp
   const filePath = resolveKeysFilePath();
   if (fs.existsSync(filePath)) {
     try {
@@ -59,23 +86,33 @@ function loadKeys(): ApiKeyRecord[] {
   return cachedKeys;
 }
 
-function saveKeys(keys: ApiKeyRecord[]): void {
+async function saveKeys(keys: ApiKeyRecord[]): Promise<void> {
   cachedKeys = keys;
   const filePath = resolveKeysFilePath();
   try {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, JSON.stringify(keys, null, 2), 'utf8');
   } catch (err) {
-    console.error('Failed to persist API keys:', err);
+    console.error('Failed to persist API keys locally:', err);
+  }
+
+  try {
+    await fetch(getRtdbApiKeysUrl(), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(keys),
+    });
+  } catch (err) {
+    console.error('Failed to persist API keys to Realtime DB:', err);
   }
 }
 
-export function createApiKey(params: {
+export async function createApiKey(params: {
   name: string;
   institutionId: string;
   createdBy: string;
-}): { rawKey: string; record: PublicApiKeySummary } {
-  const keys = loadKeys();
+}): Promise<{ rawKey: string; record: PublicApiKeySummary }> {
+  const keys = await loadKeys();
   const rawSecret = crypto.randomBytes(24).toString('hex');
   const rawKey = `lkv_live_${rawSecret}`;
   const prefix = rawKey.slice(0, 16);
@@ -91,46 +128,45 @@ export function createApiKey(params: {
     requestCount: 0,
   };
   keys.unshift(record);
-  saveKeys(keys);
+  await saveKeys(keys);
   const { keyHash: _omit, ...summary } = record;
   return { rawKey, record: summary };
 }
 
-export function listApiKeys(institutionId?: string): PublicApiKeySummary[] {
-  const keys = loadKeys();
+export async function listApiKeys(institutionId?: string): Promise<PublicApiKeySummary[]> {
+  const keys = await loadKeys();
   return keys
     .filter((k) => !institutionId || k.institutionId === institutionId)
     .map(({ keyHash: _omit, ...summary }) => summary);
 }
 
-export function revokeApiKey(keyId: string, institutionId?: string): boolean {
-  const keys = loadKeys();
+export async function revokeApiKey(keyId: string, institutionId?: string): Promise<boolean> {
+  const keys = await loadKeys();
   const idx = keys.findIndex(
     (k) => k.id === keyId && (!institutionId || k.institutionId === institutionId)
   );
   if (idx === -1) return false;
   keys[idx].status = 'REVOKED';
-  saveKeys(keys);
+  await saveKeys(keys);
   return true;
 }
 
-export function verifyApiKey(rawKey: string): {
+export async function verifyApiKey(rawKey: string): Promise<{
   ok: boolean;
   institutionId?: string;
   keyId?: string;
   error?: string;
-} {
+}> {
   const trimmed = rawKey.trim();
   if (!trimmed) return { ok: false, error: 'Missing API key.' };
 
-  // Optional env-configured master API key for stateless deployments
   const envMaster = process.env.LAKVERSE_MASTER_API_KEY?.trim();
   if (envMaster && trimmed === envMaster) {
     return { ok: true, institutionId: 'inst_sankalp', keyId: 'env_master' };
   }
 
   const candidateHash = hashApiKey(trimmed);
-  const keys = loadKeys();
+  const keys = await loadKeys();
   const found = keys.find((k) => k.keyHash === candidateHash);
   if (!found) {
     return { ok: false, error: 'Invalid API key.' };
@@ -141,6 +177,6 @@ export function verifyApiKey(rawKey: string): {
 
   found.lastUsedAt = new Date().toISOString();
   found.requestCount += 1;
-  saveKeys(keys);
+  await saveKeys(keys);
   return { ok: true, institutionId: found.institutionId, keyId: found.id };
 }

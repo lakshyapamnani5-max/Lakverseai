@@ -829,15 +829,15 @@ export function createApiApp(): express.Express {
     }
   });
 
-  app.get('/api/developer/keys', requireAuth, (req: AuthedRequest, res: Response) => {
+  app.get('/api/developer/keys', requireAuth, async (req: AuthedRequest, res: Response) => {
     const isSuper = req.authSession?.role === 'SUPER_ADMIN';
     const instId = isSuper
       ? (typeof req.query.institutionId === 'string' ? req.query.institutionId : undefined)
       : req.authSession?.institutionId;
-    res.json({ ok: true, keys: listApiKeys(instId) });
+    res.json({ ok: true, keys: await listApiKeys(instId) });
   });
 
-  app.post('/api/developer/keys', requireAuth, (req: AuthedRequest, res: Response) => {
+  app.post('/api/developer/keys', requireAuth, async (req: AuthedRequest, res: Response) => {
     const body = req.body as Record<string, unknown>;
     const name = typeof body.name === 'string' ? body.name : 'ERP Integration Key';
     const isSuper = req.authSession?.role === 'SUPER_ADMIN';
@@ -846,7 +846,7 @@ export function createApiApp(): express.Express {
           ? body.institutionId.trim()
           : 'inst_sankalp')
       : req.authSession?.institutionId || 'inst_sankalp';
-    const created = createApiKey({
+    const created = await createApiKey({
       name,
       institutionId,
       createdBy: req.authSession?.email || 'unknown',
@@ -854,10 +854,10 @@ export function createApiApp(): express.Express {
     res.json({ ok: true, rawKey: created.rawKey, key: created.record });
   });
 
-  app.delete('/api/developer/keys/:keyId', requireAuth, (req: AuthedRequest, res: Response) => {
+  app.delete('/api/developer/keys/:keyId', requireAuth, async (req: AuthedRequest, res: Response) => {
     const isSuper = req.authSession?.role === 'SUPER_ADMIN';
     const institutionId = isSuper ? undefined : req.authSession?.institutionId;
-    const revoked = revokeApiKey(req.params.keyId, institutionId);
+    const revoked = await revokeApiKey(req.params.keyId, institutionId);
     if (!revoked) {
       res.status(404).json({ ok: false, error: 'API key not found.' });
       return;
@@ -872,12 +872,12 @@ export function createApiApp(): express.Express {
     apiKeyInstitutionId?: string;
   }
 
-  const requireApiKey = (req: ApiKeyRequest, res: Response, next: NextFunction) => {
+  const requireApiKey = async (req: ApiKeyRequest, res: Response, next: NextFunction) => {
     const headerKey =
       (typeof req.headers['x-api-key'] === 'string' ? req.headers['x-api-key'] : '') ||
       extractBearerToken(req) ||
       '';
-    const check = verifyApiKey(headerKey);
+    const check = await verifyApiKey(headerKey);
     if (!check.ok || !check.institutionId) {
       res.status(401).json({ ok: false, error: check.error || 'Unauthorized API key.' });
       return;
