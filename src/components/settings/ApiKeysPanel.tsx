@@ -21,6 +21,8 @@ export function ApiKeysPanel({ defaultInstitutionId }: { defaultInstitutionId?: 
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
+  const [testingKey, setTestingKey] = useState(false);
+  const [testResult, setTestResult] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,6 +61,7 @@ export function ApiKeysPanel({ defaultInstitutionId }: { defaultInstitutionId?: 
         return;
       }
       setNewlyCreatedKey(data.rawKey);
+      setTestResult(null);
       setName('');
       await loadKeys();
     } catch (err) {
@@ -128,21 +131,52 @@ export function ApiKeysPanel({ defaultInstitutionId }: { defaultInstitutionId?: 
       {error && <p className="text-xs text-red-600">{error}</p>}
 
       {newlyCreatedKey && (
-        <div className="p-3 rounded-md bg-[#F0FBF9] border border-[#99E2D8] flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-[#0F766E]">
-              Copy this API key now (shown once):
+        <div className="p-3 rounded-md bg-[#F0FBF9] border border-[#99E2D8] space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-[#0F766E]">
+                Copy this API key now (shown once):
+              </div>
+              <code className="text-xs font-mono text-[#151B2B] break-all">{newlyCreatedKey}</code>
             </div>
-            <code className="text-xs font-mono text-[#151B2B] break-all">{newlyCreatedKey}</code>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={testingKey}
+                onClick={async () => {
+                  setTestingKey(true);
+                  setTestResult(null);
+                  try {
+                    const res = await fetch('/api/v1/exams', {
+                      headers: { 'x-api-key': newlyCreatedKey },
+                    });
+                    const data = await res.json();
+                    setTestResult(`HTTP ${res.status}: ${JSON.stringify(data, null, 2)}`);
+                  } catch (err) {
+                    setTestResult(err instanceof Error ? err.message : 'Test request failed');
+                  } finally {
+                    setTestingKey(false);
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded bg-[#20AFBC] hover:bg-[#1799A5] text-white text-xs font-medium disabled:opacity-55 cursor-pointer"
+              >
+                {testingKey ? 'Testing...' : 'Test API'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopy(newlyCreatedKey)}
+                className="px-2.5 py-1.5 rounded bg-white border border-[#E7EDF1] text-xs font-medium text-[#151B2B] inline-flex items-center gap-1 cursor-pointer"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copied ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => handleCopy(newlyCreatedKey)}
-            className="shrink-0 px-2.5 py-1.5 rounded bg-white border border-[#E7EDF1] text-xs font-medium text-[#151B2B] inline-flex items-center gap-1 cursor-pointer"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'Copied' : 'Copy'}</span>
-          </button>
+          {testResult && (
+            <pre className="p-2.5 rounded bg-[#0F172A] text-emerald-300 text-[11px] overflow-x-auto font-mono max-h-40">
+              {testResult}
+            </pre>
+          )}
         </div>
       )}
 
