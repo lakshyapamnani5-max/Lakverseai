@@ -20,6 +20,7 @@ export function ApiKeysPanel({ defaultInstitutionId }: { defaultInstitutionId?: 
   const [institutionId, setInstitutionId] = useState(defaultInstitutionId || 'inst_sankalp');
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -168,16 +169,34 @@ export function ApiKeysPanel({ defaultInstitutionId }: { defaultInstitutionId?: 
                   <code>{k.prefix}...</code> · {k.institutionId} · {k.requestCount} requests
                 </div>
               </div>
-              {k.status === 'ACTIVE' && (
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => void handleRevoke(k.id)}
-                  className="px-2.5 py-1 rounded border border-red-200 text-red-600 hover:bg-red-50 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                  onClick={() => {
+                    navigator.clipboard.writeText(k.prefix).catch(() => {});
+                    setCopiedKeyId(k.id);
+                    setTimeout(() => setCopiedKeyId(null), 1800);
+                  }}
+                  className="px-2.5 py-1 rounded border border-[#E7EDF1] text-[#151B2B] hover:bg-[#F6F9FB] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Trash2 className="w-3 h-3" />
-                  <span>Revoke</span>
+                  {copiedKeyId === k.id ? (
+                    <Check className="w-3 h-3 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  <span>{copiedKeyId === k.id ? 'Copied' : 'Copy'}</span>
                 </button>
-              )}
+                {k.status === 'ACTIVE' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRevoke(k.id)}
+                    className="px-2.5 py-1 rounded border border-red-200 text-red-600 hover:bg-red-50 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Revoke</span>
+                  </button>
+                )}
+              </div>
             </div>
           ))
         )}
