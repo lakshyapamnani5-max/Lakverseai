@@ -721,10 +721,20 @@ export async function evaluateAnswerSheetPdfWithGemini(
 
   const promptText = `${contextParts.join('\n\n')}
 
-Grade every answer in the student PDF page-by-page against the Reference Marking Key above (award 0 for unattempted questions). Return strict JSON with:
-- extractedAnswer (verbatim transcription), modelAnswer (concise), 1-3 rubric criteria (0.5 step precision), reasoning, evidenceQuote, confidence (0-1), unclearHandwritingFlag.
-- annotation: percentage box {topPct, leftPct, widthPct, heightPct} on pageNumber, markSymbol ("check"|"partial"|"cross"|"flag"), shortNote (3-8 word margin stamp).
-- overallSummary: 2-3 sentence report summary.`;
+Evaluate every question in the student PDF page-by-page like an experienced board-exam teacher grading with a pen on the physical answer sheet (award 0 for unattempted questions):
+1. Per-question marks & criteria:
+   - Transcribe the student's handwritten answer verbatim in extractedAnswer.
+   - Break each question into 1-3 clear marking steps in criteria (with exact maxMarks summing to the question's maxMarks and awardedMarks in 0.5 increments).
+   - Set aiSuggestedMarks to the exact sum of awardedMarks for that question, and explain what earned or lost marks in reasoning + evidenceQuote.
+2. On-sheet teacher annotation (drawn directly onto the student PDF pageNumber):
+   - Measure the exact visual region where the student wrote this question's answer on pageNumber and set annotation.topPct, leftPct, widthPct, heightPct (0-100 percentages) tightly around that answer block (avoid overlapping adjacent questions).
+   - Set annotation.markSymbol as a real teacher's pen mark:
+     * "check" = full marks / completely correct
+     * "partial" = partial credit (missing step, unit, or minor error)
+     * "cross" = incorrect or unattempted
+     * "flag" = illegible handwriting / needs human re-check (also set unclearHandwritingFlag: true)
+   - Write annotation.shortNote (3-8 words) as a crisp real-teacher margin remark explaining the marks on the sheet (e.g. "Formula ok, missing SI unit (-0.5)", "Correct derivation & final value", "Sign error in step 2 (-1)", "Not attempted").
+3. overallSummary: 2-3 sentence overall teacher assessment noting strengths, key mistakes, and total score.`;
 
   const evaluationSchema = {
     type: 'object',
@@ -849,7 +859,7 @@ Grade every answer in the student PDF page-by-page against the Reference Marking
     ai.interactions.create({
       model: input.geminiModel?.trim() || GEMINI_EVALUATION_MODEL,
       system_instruction:
-        'You are Lakverse.ai, a rigorous academic evaluator. Extract student answers faithfully from the PDF, grade strictly against the reference key with 0.5-mark precision, return accurate page bounding annotations, and output strict JSON.',
+        'You are Lakverse.ai, an experienced academic teacher and board examiner. Read handwritten student answer sheets carefully, award step-wise per-question marks with 0.5-mark precision, place accurate bounding-box coordinates on each answer for pen marks and margin notes, and output strict JSON.',
       input: multimodalInput,
       response_format: {
         type: 'text',
