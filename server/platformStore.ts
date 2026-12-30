@@ -64,6 +64,24 @@ function getRtdbPlatformStateUrl(): string {
   return secret ? `${base}?auth=${encodeURIComponent(secret)}` : base;
 }
 
+function normalizeDatasetArrays(ds: InstitutionDataset): InstitutionDataset {
+  return {
+    ...ds,
+    teachers: Array.isArray(ds.teachers) ? ds.teachers : [],
+    students: Array.isArray(ds.students) ? ds.students : [],
+    classes: Array.isArray(ds.classes) ? ds.classes : [],
+    batches: Array.isArray(ds.batches) ? ds.batches : [],
+    subjects: Array.isArray(ds.subjects) ? ds.subjects : [],
+    examinations: Array.isArray(ds.examinations) ? ds.examinations : [],
+    questionPapers: Array.isArray(ds.questionPapers) ? ds.questionPapers : [],
+    markingSchemes: Array.isArray(ds.markingSchemes) ? ds.markingSchemes : [],
+    evaluations: Array.isArray(ds.evaluations) ? ds.evaluations : [],
+    payments: Array.isArray(ds.payments) ? ds.payments : [],
+    apiKeys: Array.isArray(ds.apiKeys) ? ds.apiKeys : [],
+    creditTransactions: Array.isArray(ds.creditTransactions) ? ds.creditTransactions : [],
+  };
+}
+
 export async function hydrateStoreFromRtdb(): Promise<void> {
   if (persistenceDisabledForTests || rtdbHydrated) return;
   rtdbHydrated = true;
@@ -79,11 +97,17 @@ export async function hydrateStoreFromRtdb(): Promise<void> {
           : [],
         auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
       });
+      const normalizedDatasets: Record<string, InstitutionDataset> = {};
+      for (const [id, ds] of Object.entries(merged.datasets)) {
+        if (ds && typeof ds === 'object') {
+          normalizedDatasets[id] = normalizeDatasetArrays(ds as InstitutionDataset);
+        }
+      }
       storeCache = {
         claimedSuperAdminCred: parsed.claimedSuperAdminCred ?? null,
         credentials:
           parsed.credentials && typeof parsed.credentials === 'object' ? parsed.credentials : {},
-        datasets: merged.datasets,
+        datasets: normalizedDatasets,
         provisionedAccounts: merged.provisionedAccounts,
         auditLogs: merged.auditLogs,
         platformSettings: parsed.platformSettings ?? structuredClone(INITIAL_PLATFORM_SETTINGS),
