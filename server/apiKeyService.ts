@@ -49,9 +49,7 @@ function hashApiKey(rawKey: string): string {
 }
 
 async function loadKeys(): Promise<ApiKeyRecord[]> {
-  if (cachedKeys) return cachedKeys;
-
-  // 1. Try Firebase Realtime Database first so keys survive Vercel cold starts
+  // 1. Always read from Firebase Realtime Database first so all devices/instances stay in sync
   try {
     const res = await fetch(getRtdbApiKeysUrl(), { method: 'GET' });
     if (res.ok) {
@@ -64,10 +62,16 @@ async function loadKeys(): Promise<ApiKeyRecord[]> {
         cachedKeys = Object.values(data) as ApiKeyRecord[];
         return cachedKeys;
       }
+      if (data === null) {
+        cachedKeys = [];
+        return cachedKeys;
+      }
     }
   } catch {
-    // Fall back to local disk / tmp
+    // Fall back to in-memory cache or local disk / tmp
   }
+
+  if (cachedKeys) return cachedKeys;
 
   // 2. Fallback to local disk / tmp
   const filePath = resolveKeysFilePath();
