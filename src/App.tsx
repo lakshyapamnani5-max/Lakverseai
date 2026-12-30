@@ -21,6 +21,7 @@ import {
 import {
   loadInstitutionDatasetFromRtdb,
   loadPlatformStateFromRtdb,
+  normalizeDataset,
   provisionFirebaseAuthAccount,
   saveEvaluationRecordToFirestore,
   saveInstitutionDatasetToRtdb,
@@ -262,7 +263,11 @@ export default function App() {
               auditLogs: chosen.auditLogs,
             });
             const mergedIds = Object.keys(merged.datasets);
-            setDatasets(merged.datasets);
+            const normalizedMap: Record<string, InstitutionDataset> = {};
+            for (const [k, v] of Object.entries(merged.datasets)) {
+              normalizedMap[k] = normalizeDataset(v);
+            }
+            setDatasets(normalizedMap);
             setProvisionedAccounts(merged.provisionedAccounts);
             setAuditLogs(merged.auditLogs);
             setPlatformSettings(chosen.platformSettings);
@@ -289,7 +294,7 @@ export default function App() {
 
           if (serverRes.ok && serverRes.datasets && resolvedInstId && serverRes.datasets[resolvedInstId]) {
             const serverDataset = serverRes.datasets[resolvedInstId];
-            setDatasets((prev) => ({ ...prev, [resolvedInstId]: serverDataset }));
+            setDatasets((prev) => ({ ...prev, [resolvedInstId]: normalizeDataset(serverDataset) }));
             setActiveInstitutionId(resolvedInstId);
             if (serverRes.platformSettings) {
               setPlatformSettings(serverRes.platformSettings);

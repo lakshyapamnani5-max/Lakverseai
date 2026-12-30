@@ -343,7 +343,7 @@ function normalizeEvaluation(ev: AnswerSheetEvaluation): AnswerSheetEvaluation {
 /**
  * Firebase RTDB converts empty arrays to omitted keys; normalize arrays on read.
  */
-function normalizeDataset(raw: Partial<InstitutionDataset>): InstitutionDataset {
+export function normalizeDataset(raw: Partial<InstitutionDataset>): InstitutionDataset {
   return {
     institution: raw.institution!,
     teachers: Array.isArray(raw.teachers) ? raw.teachers : [],
