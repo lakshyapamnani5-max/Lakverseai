@@ -576,6 +576,9 @@ export function UploadPdfEvaluationModal({
               className="w-full h-9 px-2.5 text-xs bg-white border border-[#E7EDF1] rounded-md text-[#172033] focus:border-[#20AFBC] focus:outline-none"
             >
               <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Latest · Fast &amp; Free Tier)</option>
+              <option value="gemini-3.6-helium">Gemini 3.6 Helium</option>
+              <option value="gemini-3.6-hydrogen">Gemini 3.6 Hydrogen</option>
+              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
               <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite (High RPM Free Tier)</option>
               <option value="gemini-2.5-flash">Gemini 2.5 Flash (Balanced Free Tier)</option>
               <option value="gemini-2.0-flash">Gemini 2.0 Flash (Fast Free Tier)</option>
