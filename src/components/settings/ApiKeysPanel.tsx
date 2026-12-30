@@ -201,6 +201,37 @@ export function ApiKeysPanel({ defaultInstitutionId }: { defaultInstitutionId?: 
           ))
         )}
       </div>
+
+      {/* Inline API Documentation */}
+      <div className="pt-2 border-t border-[#E7EDF1] space-y-2">
+        <div className="text-xs font-semibold text-[#151B2B]">
+          Quick API Documentation (Base URL: <code className="text-[#20AFBC]">https://lakverseai.vercel.app/api/v1</code>)
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+          <div className="p-2 rounded bg-[#F6F9FB] border border-[#E7EDF1]">
+            <code className="font-semibold text-[#151B2B]">POST /api/v1/evaluate</code>
+            <div className="text-[#788391] mt-0.5">Evaluate handwritten PDF (50 free pages on signup)</div>
+          </div>
+          <div className="p-2 rounded bg-[#F6F9FB] border border-[#E7EDF1]">
+            <code className="font-semibold text-[#151B2B]">GET /api/v1/exams</code>
+            <div className="text-[#788391] mt-0.5">List exams · Header: <code>x-api-key: lkv_live_...</code></div>
+          </div>
+          <div className="p-2 rounded bg-[#F6F9FB] border border-[#E7EDF1]">
+            <code className="font-semibold text-[#151B2B]">GET /api/v1/evaluations</code>
+            <div className="text-[#788391] mt-0.5">Fetch graded evaluation results</div>
+          </div>
+          <div className="p-2 rounded bg-[#F6F9FB] border border-[#E7EDF1]">
+            <code className="font-semibold text-[#151B2B]">POST /api/v1/ask-ai</code>
+            <div className="text-[#788391] mt-0.5">Query institutional AI assistant</div>
+          </div>
+        </div>
+        <pre className="p-3 rounded bg-[#0F172A] text-slate-100 text-[11px] overflow-x-auto font-mono">
+{`curl -X POST https://lakverseai.vercel.app/api/v1/evaluate \\
+  -H "Content-Type: application/json" \\
+  -H "x-api-key: lkv_live_YOUR_KEY" \\
+  -d '{"pdfBase64":"<BASE64_PDF>","examTitle":"Midterm","subjectName":"Physics","studentName":"Aarav"}'`}
+        </pre>
+      </div>
     </div>
   );
 }
