@@ -575,10 +575,12 @@ export function UploadPdfEvaluationModal({
               onChange={(e) => setGeminiModel(e.target.value)}
               className="w-full h-9 px-2.5 text-xs bg-white border border-[#E7EDF1] rounded-md text-[#172033] focus:border-[#20AFBC] focus:outline-none"
             >
-              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Fast &amp; Cost-Efficient)</option>
-              <option value="gemini-2.5-flash">Gemini 2.5 Flash (Balanced)</option>
+              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Latest · Fast &amp; Free Tier)</option>
+              <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite (High RPM Free Tier)</option>
+              <option value="gemini-2.5-flash">Gemini 2.5 Flash (Balanced Free Tier)</option>
+              <option value="gemini-2.0-flash">Gemini 2.0 Flash (Fast Free Tier)</option>
+              <option value="gemini-2.0-flash-lite">Gemini 2.0 Flash Lite (Ultra-Light Free Tier)</option>
               <option value="gemini-2.5-pro">Gemini 2.5 Pro (High Accuracy)</option>
-              <option value="gemini-2.0-flash">Gemini 2.0 Flash (Legacy)</option>
             </select>
           </div>
 
