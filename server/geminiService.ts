@@ -737,8 +737,10 @@ Evaluate every question in the student PDF page-by-page like an experienced boar
      * "partial" = partial credit (missing step, unit, or minor error)
      * "cross" = incorrect or unattempted
      * "flag" = illegible handwriting / needs human re-check (also set unclearHandwritingFlag: true)
-   - Write annotation.shortNote (3-8 words) as a crisp real-teacher margin remark explaining the marks on the sheet (e.g. "Formula ok, missing SI unit (-0.5)", "Correct derivation & final value", "Sign error in step 2 (-1)", "Not attempted").
-3. overallSummary: 2-3 sentence overall teacher assessment noting strengths, key mistakes, and total score.`;
+   - Write annotation.shortNote (3-8 words) as a crisp real-teacher pen stamp directly on the sheet:
+     * For MCQs: "2/2" (if correct) or "0/2 Ans: (a)" (if wrong, state the correct option).
+     * For descriptive/numericals: state exact step status or deduction, e.g. "13.15% ok", "-0.5: MM formula not stated", "? show working", "(ii) not attempted: -3".
+3. overallSummary: 2-3 sentence overall teacher assessment including section/part totals, strong topics, weak topics, major mistakes, and target score.`;
 
   const evaluationSchema = {
     type: 'object',
