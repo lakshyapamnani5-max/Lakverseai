@@ -206,7 +206,17 @@ export function AppSidebar({
     { id: 'help', label: 'Help & Support', icon: <HelpCircle className="w-4 h-4" /> },
   ];
 
+  const SUPER_ADMIN_ALLOWED_ROUTES = new Set<NavRoute>([
+    'super-admin',
+    'evaluations',
+    'api-access',
+    'settings',
+  ]);
+
   const canSeeNavItem = (item: NavItem) => {
+    if (userRole === 'SUPER_ADMIN' && !SUPER_ADMIN_ALLOWED_ROUTES.has(item.id)) {
+      return false;
+    }
     if (item.requiredPermission && !hasUserPermission(userRole, item.requiredPermission, userFeatures)) {
       return false;
     }

@@ -1,19 +1,16 @@
 import React, { useState } from 'react';
 import {
-  Check,
   Coins,
-  Copy,
   CreditCard,
   Download,
-  KeyRound,
   Plus,
   ShieldCheck,
   TrendingUp,
 } from 'lucide-react';
 import type { ApiKeyRecord, InstitutionDataset, PaymentRecord, UserRole } from '../../types/domain';
 import { billingService } from '../../services/platformServices';
+import { ApiKeysPanel } from '../settings/ApiKeysPanel';
 import {
-  ConfirmDialog,
   ModalDialog,
   PageHeader,
   SectionCard,
@@ -465,270 +462,18 @@ export function BillingPage({
  * ========================================================================== */
 export function ApiAccessPage({
   dataset,
-  onCreateApiKey,
-  onRevokeApiKey,
 }: {
   dataset: InstitutionDataset;
-  onCreateApiKey: (name: string, scopes: string[]) => { record: ApiKeyRecord; rawSecretOnce: string };
-  onRevokeApiKey: (keyId: string) => void;
+  onCreateApiKey?: (name: string, scopes: string[]) => { record: ApiKeyRecord; rawSecretOnce: string };
+  onRevokeApiKey?: (keyId: string) => void;
 }) {
-  const [createOpen, setCreateOpen] = useState(false);
-  const [keyName, setKeyName] = useState('');
-  const [scopes, setScopes] = useState<string[]>(['examinations:read', 'results:read']);
-  const [newlyCreatedSecret, setNewlyCreatedSecret] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [revokeTarget, setRevokeTarget] = useState<ApiKeyRecord | null>(null);
-
-  const totalRequests = dataset.apiKeys.reduce((s, k) => s + k.requests30d, 0);
-
-  const handleCreate = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!keyName.trim()) return;
-    const { rawSecretOnce } = onCreateApiKey(keyName.trim(), scopes);
-    setNewlyCreatedSecret(rawSecretOnce);
-    setKeyName('');
-    setCreateOpen(false);
-  };
-
-  const copySecret = () => {
-    if (!newlyCreatedSecret) return;
-    navigator.clipboard?.writeText(newlyCreatedSecret).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   return (
     <div className="space-y-5">
       <PageHeader
         title="API Access"
-        description="Manage institutional API keys for Student Information System (SIS) sync, scanner ingestion bridges, and result webhooks."
-        actions={
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white bg-[#20AFBC] hover:bg-[#1799A5] rounded-md whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create API Key</span>
-          </button>
-        }
+        description="Generate, test, and manage live /api/v1/* API keys persisted in Firebase Realtime Database."
       />
-
-      {/* One-time Secret Key Display Banner */}
-      {newlyCreatedSecret && (
-        <div className="p-4 bg-[#FFFDF7] border border-[#D99428]/60 rounded-lg space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-bold text-[#151B2B]">
-              Copy your new API secret now — it will never be displayed again
-            </p>
-            <button
-              type="button"
-              onClick={() => setNewlyCreatedSecret(null)}
-              className="text-xs text-[#788391] hover:text-[#151B2B]"
-            >
-              Dismiss
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 px-3 py-2 bg-white border border-[#E7EDF1] rounded font-mono text-xs text-[#151B2B] select-all overflow-x-auto">
-              {newlyCreatedSecret}
-            </code>
-            <button
-              type="button"
-              onClick={copySecret}
-              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-white bg-[#151B2B] rounded-md shrink-0"
-            >
-              {copied ? <Check className="w-3.5 h-3.5 text-[#20AFBC]" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Copied' : 'Copy'}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Request Stats Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard
-          label="Active API Keys"
-          value={dataset.apiKeys.filter((k) => k.status === 'ACTIVE').length}
-          description="Scoped to this institution"
-          icon={<KeyRound className="w-4 h-4" />}
-        />
-        <StatCard
-          label="Requests (30 days)"
-          value={totalRequests.toLocaleString()}
-          description="Authenticated REST calls"
-          icon={<TrendingUp className="w-4 h-4" />}
-        />
-        <StatCard
-          label="Backend Status"
-          value="Interface Ready"
-          description="FastAPI gateway integration layer"
-          icon={<ShieldCheck className="w-4 h-4" />}
-        />
-      </div>
-
-      {/* Keys Table */}
-      <SectionCard
-        title="Institutional API Keys"
-        subtitle="Full secrets are hashed and never shown again after initial creation"
-        noPadding
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[#E7EDF1] bg-[#F6F9FB]/60 text-[11px] font-semibold text-[#788391]">
-                <th className="py-2.5 px-5">Key Name</th>
-                <th className="py-2.5 px-4">Masked Key</th>
-                <th className="py-2.5 px-4">Scopes</th>
-                <th className="py-2.5 px-4 text-right">30d Requests</th>
-                <th className="py-2.5 px-4">Last Used</th>
-                <th className="py-2.5 px-4">Status</th>
-                <th className="py-2.5 px-5 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E7EDF1]">
-              {dataset.apiKeys.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-10 text-center text-xs text-[#788391]">
-                    No API keys generated yet. Create a key to integrate your scanner or SIS.
-                  </td>
-                </tr>
-              ) : (
-                dataset.apiKeys.map((k) => (
-                <tr key={k.id}>
-                  <td className="py-3 px-5 font-semibold text-[#151B2B]">{k.name}</td>
-                  <td className="py-3 px-4 font-mono text-[#4B5565]">{k.prefix}</td>
-                  <td className="py-3 px-4 font-mono text-[11px] text-[#788391]">
-                    {k.scopes.join(', ')}
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono tabular-nums">
-                    {k.requests30d.toLocaleString()}
-                  </td>
-                  <td className="py-3 px-4 text-[#788391]">{k.lastUsed}</td>
-                  <td className="py-3 px-4">
-                    <span
-                      className={
-                        k.status === 'ACTIVE'
-                          ? 'text-[#16865B] font-semibold'
-                          : 'text-[#788391]'
-                      }
-                    >
-                      {k.status === 'ACTIVE' ? 'Active' : 'Revoked'}
-                    </span>
-                  </td>
-                  <td className="py-3 px-5 text-right">
-                    {k.status === 'ACTIVE' ? (
-                      <button
-                        type="button"
-                        onClick={() => setRevokeTarget(k)}
-                        className="font-semibold text-[#D9534F] hover:underline"
-                      >
-                        Revoke
-                      </button>
-                    ) : (
-                      <span className="text-[#788391]">—</span>
-                    )}
-                  </td>
-                </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </SectionCard>
-
-      {/* Integration Example Snippet */}
-      <SectionCard
-        title="Example Integration Snippet"
-        subtitle="Queue scanned handwritten sheets stored in Firebase Storage for FastAPI AI evaluation"
-      >
-        <pre className="p-4 bg-[#151B2B] text-[#E7EDF1] rounded-md text-xs font-mono overflow-x-auto leading-relaxed">
-{`curl -X POST https://api.lakverse.ai/v1/evaluations/enqueue \\
-  -H "Authorization: Bearer lkv_live_••••••••" \\
-  -H "X-Institution-Id: ${dataset.institution.id}" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "examinationId": "${dataset.examinations[0]?.id ?? 'exam-id'}",
-    "studentId": "${dataset.students[0]?.id ?? 'student-id'}",
-    "storageUrls": ["gs://lakverse-sheets/${dataset.institution.id}/page-01.jpg"]
-  }'`}
-        </pre>
-      </SectionCard>
-
-      <ModalDialog open={createOpen} title="Create API Key" onClose={() => setCreateOpen(false)}>
-        <form onSubmit={handleCreate} className="space-y-4">
-          <div>
-            <label htmlFor="api-key-name" className="block text-xs font-semibold text-[#151B2B] mb-1">
-              Key Label
-            </label>
-            <input
-              id="api-key-name"
-              value={keyName}
-              onChange={(e) => setKeyName(e.target.value)}
-              placeholder="e.g. Exam Scanner Uploader"
-              className="w-full h-9 px-3 text-xs border border-[#E7EDF1] rounded-md"
-            />
-          </div>
-          <div>
-            <p className="text-xs font-semibold text-[#151B2B] mb-1.5">Allowed Scopes</p>
-            <div className="flex flex-wrap gap-2">
-              {['examinations:read', 'sheets:upload', 'evaluations:read', 'results:read'].map(
-                (sc) => {
-                  const checked = scopes.includes(sc);
-                  return (
-                    <label
-                      key={sc}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-mono cursor-pointer ${
-                        checked ? 'border-[#20AFBC] bg-[#20AFBC]/10' : 'border-[#E7EDF1]'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setScopes((prev) =>
-                            prev.includes(sc) ? prev.filter((x) => x !== sc) : [...prev, sc]
-                          )
-                        }
-                        className="accent-[#20AFBC]"
-                      />
-                      <span>{sc}</span>
-                    </label>
-                  );
-                }
-              )}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setCreateOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-[#172033] border border-[#E7EDF1] rounded-md"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-[#20AFBC] hover:bg-[#1799A5] rounded-md"
-            >
-              Generate Secret Key
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
-
-      <ConfirmDialog
-        open={Boolean(revokeTarget)}
-        title="Revoke API Key"
-        description={`Revoking "${revokeTarget?.name}" immediately blocks all integrations using ${revokeTarget?.prefix}. This cannot be undone.`}
-        confirmLabel="Revoke Key"
-        tone="danger"
-        onCancel={() => setRevokeTarget(null)}
-        onConfirm={() => {
-          if (revokeTarget) onRevokeApiKey(revokeTarget.id);
-          setRevokeTarget(null);
-        }}
-      />
+      <ApiKeysPanel defaultInstitutionId={dataset.institution.id} />
     </div>
   );
 }
