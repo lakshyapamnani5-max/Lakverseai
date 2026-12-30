@@ -666,6 +666,10 @@ function cloneCachedQuestions(questions: QuestionEvaluation[]): QuestionEvaluati
 export async function evaluateAnswerSheetPdfWithGemini(
   input: EvaluatePdfWithGeminiInput & { geminiModel?: string }
 ): Promise<GeminiPdfEvaluationOutput> {
+  const requestedModel = input.geminiModel?.trim() || GEMINI_EVALUATION_MODEL;
+  if (requestedModel.startsWith('claude-')) {
+    return evaluateAnswerSheetPdfWithClaude(input, requestedModel);
+  }
   const hasRawPdfRefs = Boolean(input.questionSheetPdfBase64 || input.answerKeyPdfBase64);
 
   // Resolve reference cache entry (reusing precompiled compact digest instead of re-sending QP/Key PDFs!)
@@ -921,6 +925,121 @@ Evaluate every question in the student PDF page-by-page like an experienced boar
     aiModelUsed: GEMINI_EVALUATION_MODEL,
     referenceCacheKey: activeRefKey,
     cacheHit: usedRefDigest ? 'reference-digest' : 'none',
+  };
+}
+
+async function evaluateAnswerSheetPdfWithClaude(
+  input: EvaluatePdfWithGeminiInput,
+  model: string
+): Promise<GeminiPdfEvaluationOutput> {
+  const apiKey =
+    process.env.ANTHROPIC_API_KEY?.trim() || process.env.CLAUDE_API_KEY?.trim();
+  if (!apiKey) {
+    const err = new Error(
+      'No Anthropic API key configured. Add ANTHROPIC_API_KEY in .env or Vercel Environment Variables.'
+    ) as Error & { statusCode?: number };
+    err.statusCode = 500;
+    throw err;
+  }
+
+  const contentBlocks: Array<Record<string, unknown>> = [];
+  if (input.questionSheetPdfBase64) {
+    contentBlocks.push({
+      type: 'document',
+      source: { type: 'base64', media_type: 'application/pdf', data: input.questionSheetPdfBase64 },
+    });
+  }
+  if (input.answerKeyPdfBase64) {
+    contentBlocks.push({
+      type: 'document',
+      source: { type: 'base64', media_type: 'application/pdf', data: input.answerKeyPdfBase64 },
+    });
+  }
+  contentBlocks.push({
+    type: 'document',
+    source: { type: 'base64', media_type: 'application/pdf', data: input.pdfBase64 },
+  });
+
+  const staticDigest = formatStaticContextDigest(input);
+  contentBlocks.push({
+    type: 'text',
+    text: `Exam: ${input.examTitle || 'Exam'} | Subject: ${input.subjectName || 'General'} | Student: ${input.studentName} | Pages: ${input.pageCount}
+${staticDigest ? `\n${staticDigest}\n` : ''}
+Evaluate every question in the student PDF like an experienced teacher grading on the physical sheet.
+Return ONLY valid JSON (no markdown fences) with shape:
+{
+  "overallSummary": "2-3 sentence summary",
+  "questions": [
+    {
+      "questionNumber": "Q1",
+      "pageNumber": 1,
+      "questionPrompt": "...",
+      "extractedAnswer": "...",
+      "modelAnswer": "...",
+      "maxMarks": 5,
+      "aiSuggestedMarks": 4.5,
+      "reasoning": "...",
+      "evidenceQuote": "...",
+      "confidence": 0.95,
+      "unclearHandwritingFlag": false,
+      "criteria": [{"label":"...","maxMarks":5,"awardedMarks":4.5,"met":true}],
+      "annotation": {"topPct":15,"leftPct":8,"widthPct":84,"heightPct":22,"markSymbol":"check","shortNote":"..."}
+    }
+  ]
+}`,
+  });
+
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 4096,
+      system:
+        'You are Lakverse.ai, an experienced academic teacher and board examiner. Output strict JSON only.',
+      messages: [{ role: 'user', content: contentBlocks }],
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    const err = new Error(`Claude API error (HTTP ${res.status}): ${errText.slice(0, 200)}`) as Error & {
+      statusCode?: number;
+    };
+    err.statusCode = res.status;
+    throw err;
+  }
+
+  const data = (await res.json()) as { content?: Array<{ type?: string; text?: string }> };
+  const rawText = (data.content || [])
+    .filter((b) => b.type === 'text' && typeof b.text === 'string')
+    .map((b) => b.text)
+    .join('\n')
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```\s*$/i, '');
+
+  const parsed = JSON.parse(rawText) as {
+    overallSummary?: string;
+    questions?: RawGeminiQuestionEval[];
+  };
+  const normalized = normalizeGeminiQuestionEvaluations(parsed.questions ?? [], input.pageCount);
+
+  return {
+    overallSummary:
+      typeof parsed.overallSummary === 'string' && parsed.overallSummary.trim()
+        ? parsed.overallSummary.trim()
+        : `Evaluated ${normalized.questionEvaluations.length} question(s) using ${model}.`,
+    questionEvaluations: normalized.questionEvaluations,
+    aiMarks: normalized.aiMarks,
+    maxMarks: normalized.maxMarks,
+    aiModelUsed: model,
+    cacheHit: 'none',
   };
 }
 
