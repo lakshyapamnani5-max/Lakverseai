@@ -55,6 +55,48 @@ export interface ServerPlatformStoreData {
 let customStoreFilePath: string | null = null;
 let persistenceDisabledForTests = false;
 let storeCache: ServerPlatformStoreData | null = null;
+let rtdbHydrated = false;
+
+function getRtdbPlatformStateUrl(): string {
+  const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || 'lakverse-17ae0';
+  const secret = process.env.FIREBASE_DATABASE_SECRET?.trim();
+  const base = `https://${projectId}-default-rtdb.firebaseio.com/lakverse/platformState.json`;
+  return secret ? `${base}?auth=${encodeURIComponent(secret)}` : base;
+}
+
+export async function hydrateStoreFromRtdb(): Promise<void> {
+  if (persistenceDisabledForTests || rtdbHydrated) return;
+  rtdbHydrated = true;
+  try {
+    const res = await fetch(getRtdbPlatformStateUrl(), { method: 'GET' });
+    if (!res.ok) return;
+    const parsed = (await res.json()) as Partial<ServerPlatformStoreData> | null;
+    if (parsed && typeof parsed === 'object' && parsed.datasets && typeof parsed.datasets === 'object') {
+      const merged = mergeSankalpAcademySeed({
+        datasets: parsed.datasets,
+        provisionedAccounts: Array.isArray(parsed.provisionedAccounts)
+          ? parsed.provisionedAccounts
+          : [],
+        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+      });
+      storeCache = {
+        claimedSuperAdminCred: parsed.claimedSuperAdminCred ?? null,
+        credentials:
+          parsed.credentials && typeof parsed.credentials === 'object' ? parsed.credentials : {},
+        datasets: merged.datasets,
+        provisionedAccounts: merged.provisionedAccounts,
+        auditLogs: merged.auditLogs,
+        platformSettings: parsed.platformSettings ?? structuredClone(INITIAL_PLATFORM_SETTINGS),
+        superAdminPaperChecks: Array.isArray(parsed.superAdminPaperChecks)
+          ? parsed.superAdminPaperChecks
+          : [],
+        updatedAt: parsed.updatedAt || new Date().toISOString(),
+      };
+    }
+  } catch {
+    // Fall back to disk / default seed
+  }
+}
 
 function resolveStoreFilePath(): string {
   if (customStoreFilePath) return customStoreFilePath;
@@ -155,6 +197,11 @@ export function saveStoreToDisk(): void {
   } catch (err) {
     console.error('Failed to persist Lakverse platform store:', err);
   }
+  void fetch(getRtdbPlatformStateUrl(), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  }).catch(() => {});
 }
 
 export function getClaimedSuperAdminCred(): ClaimedSuperAdminCred | null {

@@ -40,6 +40,7 @@ import {
 import {
   getFullPlatformSnapshot,
   getTenantBootstrapSnapshot,
+  hydrateStoreFromRtdb,
   replaceFullPlatformState,
   saveTenantDataset,
   submitTenantCreditRequest,
@@ -200,6 +201,10 @@ export function createApiApp(): express.Express {
 
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '50mb' }));
+  app.use('/api', async (_req: Request, _res: Response, next: NextFunction) => {
+    await hydrateStoreFromRtdb();
+    next();
+  });
 
   // Health probe
   app.get('/api/health', (_req: Request, res: Response) => {

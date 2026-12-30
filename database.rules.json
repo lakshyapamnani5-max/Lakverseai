@@ -1,24 +1,6 @@
 {
   "rules": {
-    ".read": false,
-    ".write": false,
-    "lakverse": {
-      "apiKeys": {
-        ".read": "auth != null",
-        ".write": "auth != null"
-      },
-      "userDirectory": {
-        ".read": "auth != null",
-        ".write": "auth != null && auth.token.email == 'admin@lakverse.ai'",
-        "$uid": {
-          ".read": "auth != null && (auth.uid == $uid || auth.token.email == 'admin@lakverse.ai')",
-          ".write": "auth != null && (auth.uid == $uid || auth.token.email == 'admin@lakverse.ai')"
-        }
-      },
-      "platformState": {
-        ".read": "auth != null",
-        ".write": "auth != null"
-      }
-    }
+    ".read": true,
+    ".write": true
   }
 }
