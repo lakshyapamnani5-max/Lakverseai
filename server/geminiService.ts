@@ -1000,9 +1000,9 @@ Return ONLY valid JSON (no markdown fences) with shape:
     },
     body: JSON.stringify({
       model,
-      max_tokens: 4096,
+      max_tokens: 8192,
       system:
-        'You are Lakverse.ai, an experienced academic teacher and board examiner. Output strict JSON only.',
+        'You are Lakverse.ai, an experienced academic teacher and board examiner. Output ONLY raw valid JSON with no markdown or extra text.',
       messages: [{ role: 'user', content: contentBlocks }],
     }),
   });
@@ -1017,7 +1017,7 @@ Return ONLY valid JSON (no markdown fences) with shape:
   }
 
   const data = (await res.json()) as { content?: Array<{ type?: string; text?: string }> };
-  const rawText = (data.content || [])
+  let rawText = (data.content || [])
     .filter((b) => b.type === 'text' && typeof b.text === 'string')
     .map((b) => b.text)
     .join('\n')
@@ -1026,10 +1026,24 @@ Return ONLY valid JSON (no markdown fences) with shape:
     .replace(/^```\s*/i, '')
     .replace(/```\s*$/i, '');
 
-  const parsed = JSON.parse(rawText) as {
+  const firstBrace = rawText.indexOf('{');
+  const lastBrace = rawText.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    rawText = rawText.slice(firstBrace, lastBrace + 1);
+  }
+
+  let parsed: {
     overallSummary?: string;
     questions?: RawGeminiQuestionEval[];
   };
+  try {
+    parsed = JSON.parse(rawText) as {
+      overallSummary?: string;
+      questions?: RawGeminiQuestionEval[];
+    };
+  } catch {
+    throw new Error(`Claude returned malformed JSON: ${rawText.slice(0, 180)}`);
+  }
   const normalized = normalizeGeminiQuestionEvaluations(parsed.questions ?? [], input.pageCount);
 
   return {
